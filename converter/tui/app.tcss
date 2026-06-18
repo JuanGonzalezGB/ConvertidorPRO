@@ -1,0 +1,319 @@
+/* ═══════════════════════════════════════════════════════════
+   CONVERTER TUI — tema oscuro, inspirado en monitores de sistema
+   Paleta: fondo casi negro, acentos cian/verde para estado activo,
+   ámbar para advertencias, rojo para errores.
+   ═══════════════════════════════════════════════════════════ */
+
+$bg-base:    #0d1117;
+$bg-panel:   #161b22;
+$bg-elevated:#1f2937;
+$bg-input:   #21262d;
+
+$border:     #30363d;
+$border-dim: #21262d;
+
+$cyan:       #58c9da;
+$cyan-dim:   #2a6473;
+$green:      #3fb950;
+$green-dim:  #1a4426;
+$amber:      #d29922;
+$red:        #f85149;
+$red-dim:    #5c1e1e;
+$white:      #e6edf3;
+$muted:      #8b949e;
+$very-muted: #484f58;
+
+/* ── App shell ──────────────────────────────────────────────── */
+Screen {
+    background: $bg-base;
+    color: $white;
+    layout: vertical;
+}
+
+/* ── Barra de título ────────────────────────────────────────── */
+#titlebar {
+    height: 1;
+    background: $cyan-dim;
+    color: $cyan;
+    content-align: center middle;
+    text-style: bold;
+}
+
+/* ── Layout principal ───────────────────────────────────────── */
+#main-layout {
+    layout: horizontal;
+    height: 1fr;
+}
+
+/* ── Panel izquierdo: cola de trabajos ──────────────────────── */
+#left-panel {
+    width: 60%;
+    layout: vertical;
+    border-right: solid $border;
+}
+
+#queue-title {
+    height: 1;
+    background: $bg-elevated;
+    color: $muted;
+    padding: 0 2;
+    text-style: bold;
+}
+
+#job-table {
+    height: 1fr;
+    background: $bg-panel;
+}
+
+DataTable {
+    background: $bg-panel;
+    color: $white;
+    border: none;
+}
+
+DataTable > .datatable--header {
+    background: $bg-elevated;
+    color: $cyan;
+    text-style: bold;
+}
+
+DataTable > .datatable--cursor {
+    background: $bg-elevated;
+    color: $white;
+}
+
+DataTable > .datatable--hover {
+    background: $bg-elevated;
+}
+
+/* ── Panel derecho: detalles + progreso ─────────────────────── */
+#right-panel {
+    width: 40%;
+    layout: vertical;
+    padding: 0;
+}
+
+#detail-title {
+    height: 1;
+    background: $bg-elevated;
+    color: $muted;
+    padding: 0 2;
+    text-style: bold;
+}
+
+#detail-body {
+    height: 1fr;
+    background: $bg-panel;
+    padding: 1 2;
+    layout: vertical;
+}
+
+#detail-filename {
+    color: $white;
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+#detail-info {
+    color: $muted;
+    margin-bottom: 1;
+}
+
+#detail-encoder {
+    color: $cyan;
+    margin-bottom: 1;
+}
+
+#progress-bar {
+    margin: 1 0;
+}
+
+ProgressBar {
+    width: 100%;
+}
+
+ProgressBar > .bar--bar {
+    color: $cyan;
+}
+
+ProgressBar > .bar--complete {
+    color: $green;
+}
+
+#progress-label {
+    color: $cyan;
+    text-align: center;
+    margin-bottom: 1;
+}
+
+#status-message {
+    color: $muted;
+    margin-top: 1;
+}
+
+/* ── Log de salida ──────────────────────────────────────────── */
+#log-title {
+    height: 1;
+    background: $bg-elevated;
+    color: $muted;
+    padding: 0 2;
+    text-style: bold;
+}
+
+#output-log {
+    height: 8;
+    background: $bg-base;
+    border-top: solid $border;
+    padding: 0 1;
+}
+
+RichLog {
+    background: $bg-base;
+    color: $muted;
+    scrollbar-background: $bg-elevated;
+    scrollbar-color: $border;
+}
+
+/* ── Barra de ayuda adaptativa ──────────────────────────────── */
+HelpBar {
+    height: 1;
+    background: $bg-elevated;
+    padding: 0 1;
+}
+
+#help-bar-content {
+    color: $muted;
+    height: 1;
+}
+
+/* ── Modal de ayuda completa ────────────────────────────────── */
+HelpDialog {
+    align: center middle;
+}
+
+.help-row {
+    height: 1;
+    layout: horizontal;
+    margin-bottom: 0;
+}
+
+.help-desc {
+    color: $white;
+}
+
+/* ── Diálogos / modales ─────────────────────────────────────── */
+AddJobDialog {
+    align: center middle;
+}
+
+#dialog-container {
+    background: $bg-panel;
+    border: solid $border;
+    width: 70;
+    height: auto;
+    padding: 1 2;
+    layout: vertical;
+}
+
+#dialog-title {
+    color: $cyan;
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+.dialog-label {
+    color: $muted;
+    margin-top: 1;
+    margin-bottom: 0;
+}
+
+Input {
+    background: $bg-input;
+    border: solid $border;
+    color: $white;
+    margin-bottom: 0;
+}
+
+Input:focus {
+    border: solid $cyan;
+}
+
+#dialog-type-label {
+    color: $muted;
+    margin-top: 1;
+    margin-bottom: 0;
+}
+
+RadioSet {
+    background: $bg-panel;
+    border: none;
+    padding: 0;
+    margin-bottom: 1;
+    height: auto;
+}
+
+RadioButton {
+    background: $bg-panel;
+    color: $muted;
+}
+
+RadioButton.-on {
+    color: $cyan;
+}
+
+#size-row {
+    layout: horizontal;
+    height: auto;
+    margin-bottom: 1;
+}
+
+#size-label {
+    color: $muted;
+    width: auto;
+    margin-right: 1;
+    margin-top: 1;
+}
+
+#input-max-size {
+    width: 12;
+}
+
+.dialog-buttons {
+    layout: horizontal;
+    height: auto;
+    align: right middle;
+    margin-top: 1;
+}
+
+Button {
+    margin-left: 1;
+}
+
+Button.primary {
+    background: $cyan-dim;
+    color: $cyan;
+    border: solid $cyan-dim;
+}
+
+Button.primary:hover {
+    background: $cyan;
+    color: $bg-base;
+}
+
+Button.secondary {
+    background: $bg-elevated;
+    color: $muted;
+    border: solid $border;
+}
+
+Button.secondary:hover {
+    background: $border;
+    color: $white;
+}
+
+/* ── Estados de fila en tabla ───────────────────────────────── */
+.status-pending   { color: $muted; }
+.status-running   { color: $cyan; text-style: bold; }
+.status-done      { color: $green; }
+.status-error     { color: $red; }
+.status-cancelled { color: $very-muted; }

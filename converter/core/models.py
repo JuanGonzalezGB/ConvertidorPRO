@@ -1,6 +1,7 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
+from threading import Event
 from typing import Optional
 
 
@@ -65,19 +66,27 @@ class ConversionResult:
 
 class CancellationToken:
     """
-    Flag de cancelación cooperativa.
-    El core lo consulta entre iteraciones; el servicio lo activa cuando
-    el frontend cancela la Task de asyncio.
+    Token de cancelación cooperativa thread-safe.
+
+    Internamente usa threading.Event, que garantiza visibilidad entre hilos
+    sin depender del GIL de CPython. El core lo consulta entre iteraciones;
+    el servicio lo activa cuando el frontend cancela la Task de asyncio.
+
+    Limitación conocida: cuando asyncio cancela la Task, el hilo del executor
+    sigue vivo hasta detectar el token en su próxima iteración. No es posible
+    esperar al executor desde un except CancelledError sin bloquear el event
+    loop, por lo que esta pequeña ventana de solapamiento es inherente al
+    patrón run_in_executor + cancelación cooperativa.
     """
     def __init__(self) -> None:
-        self._cancelled = False
+        self._event = Event()
 
     def cancel(self) -> None:
-        self._cancelled = True
+        self._event.set()
 
     @property
     def is_cancelled(self) -> bool:
-        return self._cancelled
+        return self._event.is_set()
 
 
 def _fmt_seconds(s: float) -> str:

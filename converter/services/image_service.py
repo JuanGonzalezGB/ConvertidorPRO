@@ -15,7 +15,6 @@ class ImageService:
         loop = asyncio.get_running_loop()
         job.status = m.JobStatus.RUNNING
 
-        # El token se almacena en el job para que cancel() pueda activarlo
         cancel = m.CancellationToken()
         job._cancel_token = cancel  # type: ignore[attr-defined]
 
@@ -33,14 +32,19 @@ class ImageService:
             job.status = m.JobStatus.ERROR
             raise
         except asyncio.CancelledError:
-            # La Task de asyncio fue cancelada: activar el token para que el
-            # hilo del executor deje de trabajar en la próxima iteración
             cancel.cancel()
             job.status = m.JobStatus.CANCELLED
             raise
         except Exception:
             job.status = m.JobStatus.ERROR
             raise
+        finally:
+            # Cubre el caso de CancelledError que llega antes del primer await
+            # (corrutina cancelada antes de ejecutar ninguna línea). En uso real
+            # esto no ocurre: la cancelación siempre viene de un evento de usuario
+            # que llega al menos un tick después de crear la Task.
+            if job.status in (m.JobStatus.RUNNING, m.JobStatus.PENDING):
+                job.status = m.JobStatus.CANCELLED
 
     def make_job(
         self,

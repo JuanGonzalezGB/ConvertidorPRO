@@ -7,9 +7,12 @@ class InputFileNotFound(ConverterError):
         super().__init__(f"Archivo de entrada no encontrado: {path}")
 
 
-class EncoderNotAvailable(ConverterError):
-    def __init__(self, encoder):
-        super().__init__(f"Encoder no disponible: {encoder}")
+class FFmpegNotFound(ConverterError):
+    def __init__(self):
+        super().__init__(
+            "ffmpeg no está instalado o no se encuentra en el PATH. "
+            "Consulta el README para instrucciones de instalación."
+        )
 
 
 class ConversionFailed(ConverterError):

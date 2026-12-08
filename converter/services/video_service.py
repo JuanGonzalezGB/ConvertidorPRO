@@ -1,6 +1,6 @@
 """
 VideoService: orquesta la ejecución de VideoJob.
-Corre ffmpeg en un hilo executor para no bloquear el event loop de Textual.
+Corre ffmpeg en un hilo executor para no bloquear el event loop.
 """
 import asyncio
 from pathlib import Path
@@ -8,12 +8,15 @@ from typing import Callable, Optional
 
 from ..core import models as m
 from ..core import video_core
-from ..core.exceptions import ConverterError, ConversionCancelled
+from ..core.exceptions import ConverterError, ConversionCancelled, FFmpegNotFound
 
 
 class VideoService:
     def __init__(self) -> None:
-        encoder, hw = video_core.detect_best_encoder()
+        try:
+            encoder, hw = video_core.detect_best_encoder()
+        except FFmpegNotFound:
+            raise
         self.default_encoder = encoder
         self.default_hw      = hw
 
@@ -22,15 +25,9 @@ class VideoService:
         job: m.VideoJob,
         on_progress: Optional[Callable[[m.ProgressEvent], None]] = None,
     ) -> m.ConversionResult:
-        """
-        Convierte de forma asíncrona.
-        on_progress se llama desde el hilo del executor — usa call_soon_threadsafe
-        o call_from_thread si necesitas actualizar widgets de Textual directamente.
-        """
         loop = asyncio.get_running_loop()
         job.status = m.JobStatus.RUNNING
 
-        # El token se almacena en el job para que cancel() pueda activarlo
         cancel = m.CancellationToken()
         job._cancel_token = cancel  # type: ignore[attr-defined]
 
@@ -48,14 +45,15 @@ class VideoService:
             job.status = m.JobStatus.ERROR
             raise
         except asyncio.CancelledError:
-            # La Task de asyncio fue cancelada: activar el token para que el
-            # hilo del executor termine ffmpeg en la próxima línea de stderr
             cancel.cancel()
             job.status = m.JobStatus.CANCELLED
             raise
         except Exception:
             job.status = m.JobStatus.ERROR
             raise
+        finally:
+            if job.status in (m.JobStatus.RUNNING, m.JobStatus.PENDING):
+                job.status = m.JobStatus.CANCELLED
 
     def make_job(self, input_path: str, output_path: str) -> m.VideoJob:
         return m.VideoJob(

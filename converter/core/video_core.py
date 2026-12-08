@@ -3,28 +3,43 @@ Lógica pura de conversión de video/audio.
 No imprime nada. No lee sys.argv.
 Comunica el progreso mediante un callback opcional.
 """
-import os
 import re
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Optional
 
-from .exceptions import ConversionCancelled, ConversionFailed, InputFileNotFound
+from .exceptions import (
+    ConversionCancelled, ConversionFailed, FFmpegNotFound, InputFileNotFound,
+)
 from .models import CancellationToken, ConversionResult, ProgressEvent, VideoJob
 
 
 # ─── Detección de encoders ────────────────────────────────────────────────────
 
+@lru_cache(maxsize=1)
 def _available_encoders() -> str:
-    result = subprocess.run(
-        ["ffmpeg", "-encoders"],
-        capture_output=True, text=True
-    )
-    return result.stdout.lower()
+    """
+    Detecta los encoders disponibles una sola vez por proceso.
+    lru_cache garantiza que el subprocess de ffmpeg -encoders
+    se lanza una única vez sin importar cuántas conversiones se encolen.
+    """
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-encoders"],
+            capture_output=True, text=True
+        )
+        return result.stdout.lower()
+    except FileNotFoundError:
+        raise FFmpegNotFound()
 
 
+@lru_cache(maxsize=1)
 def detect_best_encoder() -> tuple[str, str]:
-    """Devuelve (encoder, hw_label). Nunca falla — siempre hay CPU como fallback."""
+    """
+    Devuelve (encoder, hw_label). Resultado cacheado — se evalúa una sola vez.
+    Nunca falla: siempre hay CPU como fallback.
+    """
     encoders = _available_encoders()
     if "h264_nvenc" in encoders:
         return "h264_nvenc", "NVIDIA"
@@ -59,16 +74,16 @@ def choose_codecs(output_path: Path, video_encoder: str) -> tuple[Optional[str],
 # ─── Duración ─────────────────────────────────────────────────────────────────
 
 def get_duration(input_path: Path) -> Optional[float]:
-    cmd = [
-        "ffprobe", "-v", "error",
-        "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1",
-        str(input_path),
-    ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
     try:
+        cmd = [
+            "ffprobe", "-v", "error",
+            "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            str(input_path),
+        ]
+        result = subprocess.run(cmd, capture_output=True, text=True)
         return float(result.stdout.strip())
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, FileNotFoundError):
         return None
 
 
@@ -88,14 +103,16 @@ def run_conversion(
 ) -> ConversionResult:
     """
     Ejecuta ffmpeg de forma síncrona.
-    cancel: cuando se activa, termina el proceso ffmpeg inmediatamente y
-            borra el archivo de salida parcial.
-    Llama a on_progress(ProgressEvent) cada vez que ffmpeg reporta avance.
-    Lanza ConversionCancelled, ConversionFailed o InputFileNotFound según el caso.
+
+    - cancel: cuando se activa, termina ffmpeg y borra el archivo parcial.
+    - on_progress: llamado desde este hilo cada vez que ffmpeg reporta avance.
+    - Lanza FFmpegNotFound si ffmpeg no está instalado.
+    - Lanza ConversionCancelled, ConversionFailed o InputFileNotFound según el caso.
     """
     if not job.input_path.exists():
         raise InputFileNotFound(job.input_path)
 
+    # Reutiliza el resultado cacheado — no lanza un subprocess extra
     encoder, hw = detect_best_encoder()
     job.encoder  = encoder
     job.hw_accel = hw
@@ -110,40 +127,43 @@ def run_conversion(
         cmd += ["-c:a", a_codec]
     cmd.append(str(job.output_path))
 
-    process = subprocess.Popen(
-        cmd,
-        stderr=subprocess.PIPE,
-        stdout=subprocess.DEVNULL,
-        text=True,
-    )
+    try:
+        process = subprocess.Popen(
+            cmd,
+            stderr=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            text=True,
+        )
+    except FileNotFoundError:
+        raise FFmpegNotFound()
 
     stderr_lines: list[str] = []
-    for line in process.stderr:
-        # Comprobar cancelación en cada línea de stderr de ffmpeg
+    try:
+        for line in process.stderr:
+            if cancel and cancel.is_cancelled:
+                process.terminate()
+                process.wait()
+                raise ConversionCancelled()
+
+            stderr_lines.append(line)
+            if on_progress and duration:
+                match = re.search(r"time=(\d+:\d+:\d+\.\d+)", line)
+                if match:
+                    current = _parse_time(match.group(1))
+                    on_progress(ProgressEvent(current_seconds=current, total_seconds=duration))
+
+        process.wait()
+
+        # Comprobar cancelación tras el wait (carrera improbable pero posible)
         if cancel and cancel.is_cancelled:
-            process.terminate()
-            process.wait()
-            if job.output_path.exists():
-                job.output_path.unlink(missing_ok=True)
             raise ConversionCancelled()
 
-        stderr_lines.append(line)
-        if on_progress and duration:
-            m = re.search(r"time=(\d+:\d+:\d+\.\d+)", line)
-            if m:
-                current = _parse_time(m.group(1))
-                on_progress(ProgressEvent(current_seconds=current, total_seconds=duration))
+        if process.returncode != 0:
+            raise ConversionFailed(process.returncode, "".join(stderr_lines[-10:]))
 
-    process.wait()
-
-    # Comprobar cancelación también tras el wait (carrera improbable pero posible)
-    if cancel and cancel.is_cancelled:
-        if job.output_path.exists():
-            job.output_path.unlink(missing_ok=True)
-        raise ConversionCancelled()
-
-    if process.returncode != 0:
-        raise ConversionFailed(process.returncode, "".join(stderr_lines[-10:]))
+    except ConversionCancelled:
+        job.output_path.unlink(missing_ok=True)
+        raise
 
     size_kb = job.output_path.stat().st_size / 1024
     return ConversionResult(

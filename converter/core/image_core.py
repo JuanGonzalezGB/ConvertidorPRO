@@ -2,7 +2,6 @@
 Lógica pura de conversión y compresión de imágenes.
 No imprime nada. No lee sys.argv.
 """
-import os
 from pathlib import Path
 from typing import Optional
 
@@ -44,11 +43,7 @@ def _compress_to_target(
     width, height = img.size
 
     while True:
-        # Punto de cancelación cooperativa — se comprueba antes de cada guardado
         if cancel and cancel.is_cancelled:
-            # Borrar el archivo parcial si existe
-            if output_path.exists():
-                output_path.unlink(missing_ok=True)
             raise ConversionCancelled()
 
         _save(img, output_path, fmt, quality)
@@ -73,10 +68,9 @@ def run_conversion(
 ) -> ConversionResult:
     """
     Convierte o comprime una imagen.
-    cancel: token de cancelación cooperativa — se comprueba entre iteraciones.
-    Lanza ConversionCancelled si se activa antes o durante la compresión.
+    Lanza ConversionCancelled si el token se activa antes o durante la operación.
+    El archivo de salida parcial se borra en cualquier caso de fallo o cancelación.
     """
-    # Comprobar cancelación antes de empezar
     if cancel and cancel.is_cancelled:
         raise ConversionCancelled()
 
@@ -90,13 +84,18 @@ def run_conversion(
     fmt = infer_format(job.output_path)
     img = Image.open(job.input_path)
 
-    if job.max_size_kb:
-        _compress_to_target(img, job.output_path, fmt, job.max_size_kb, cancel=cancel)
-    else:
-        # Sin compresión iterativa: un solo guardado — comprobar antes de escribir
-        if cancel and cancel.is_cancelled:
-            raise ConversionCancelled()
-        _save(img, job.output_path, fmt)
+    try:
+        if job.max_size_kb:
+            _compress_to_target(img, job.output_path, fmt, job.max_size_kb, cancel=cancel)
+        else:
+            if cancel and cancel.is_cancelled:
+                raise ConversionCancelled()
+            _save(img, job.output_path, fmt)
+    except Exception:
+        # Borrar archivo parcial ante cualquier fallo: cancelación, disco lleno,
+        # imagen corrupta, error de Pillow, etc.
+        job.output_path.unlink(missing_ok=True)
+        raise
 
     size_kb = job.output_path.stat().st_size / 1024
     return ConversionResult(
